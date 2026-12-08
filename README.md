@@ -22,3 +22,7 @@
 * 美联储新闻稿的标题、日期和链接，注明来源。只使用理事会公告范围内的材料，排除第三方图片及作品。[美联储使用声明](https://www.federalreserve.gov/disclaimer.htm)
 * BLS CPI 和失业率，列明原始统计月份。BLS 公共领域数据可再使用并应注明出处。[BLS 使用说明](https://www.bls.gov/bls/linksite.htm)
 * 此架构省去跨平台写入令牌、数据库与构建配额协调。Cloudflare Pages 免费方案的构建额度不适合每次高频更新都重新构建；若以后独立拆分静态资源与数据，再评估 Workers/D1。[Pages 限额](https://developers.cloudflare.com/pages/platform/limits/) · [GitHub Pages 限额](https://docs.github.com/en/pages/getting-started-with-github-pages/github-pages-limits)
+
+## 弱网络访问
+
+Pages 工件将快照、样式与交互脚本一起写入首页，首屏只需一次 HTTPS 请求。第三方图表仅在点击时加载。可在浏览器将页面另存为 HTML；离线文件显示生成时的数据和时间。大陆各运营商可达性以正式域名的独立实测为准。

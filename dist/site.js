@@ -30,7 +30,13 @@ el('loadchart').onclick=()=>{
 function report(){const r=state.reports.find(x=>x.date===el('archive').value);el('body').innerHTML=r?[...r.body,...r.macro].map(s=>'<p>'+esc(s)+'</p>').join(''):'等待当日报告'}
 el('archive').onchange=report;
 async function render(){
- const resp=await fetch('./data/snapshot.json',{cache:'no-cache'});if(!resp.ok)throw Error();state=await resp.json();
+ const embedded=el('research-data');
+ if(embedded){state=JSON.parse(embedded.textContent)}
+ else {
+  const resp=await fetch('./data/snapshot.json',{cache:'no-cache'});
+  if(!resp.ok)throw Error();
+  state=await resp.json();
+ }
  const age=Math.max(0,Math.floor((Date.now()-Date.parse(state.updated))/60000));
  el('status').textContent='快照 '+state.updated.slice(0,16).replace('T',' ')+' UTC · '+age+' 分钟前'+(age>45?' · 更新延迟':'');
  el('metrics').innerHTML=Object.values(state.macro).map(x=>'<div><small>'+link(x.url,x.label)+'</small><strong>'+esc(x.value)+'</strong><small>'+esc(x.period)+'</small></div>').join('')+'<div><small>监控证券</small><strong>'+state.stocks.length+'</strong></div>';

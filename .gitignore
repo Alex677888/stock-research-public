@@ -5,3 +5,4 @@ models
 *.sqlite*
 __pycache__/
 .venv/
+pages-output/
