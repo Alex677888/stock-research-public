@@ -13,10 +13,13 @@ function chart(bars){
 function stock(){
  const s=state.stocks.find(x=>x.symbol===selected),m=state.market?.[selected];
  el('tabs').innerHTML=state.stocks.map(x=>'<button data-symbol="'+esc(x.symbol)+'" aria-pressed="'+(x.symbol===selected)+'">'+esc(x.symbol)+'</button>').join('');
- el('symbol').textContent=s.symbol;el('name').textContent=s.name;el('widget').replaceChildren();el('loadchart').hidden=false;
+ el('symbol').textContent=s.symbol;el('name').textContent=s.name;
+ const listing=s.listing||{};
+ const identity={verified:'目录已核实',mismatch:'目录身份不符',missing:'目录未列出',stale:'目录过旧，上市状态待复核',unavailable:'目录暂不可用'}[listing.status]||'目录核验待更新';
+ el('listing').innerHTML=esc([identity,listing.exchange,listing.kind,listing.observed,listing.cached?'沿用目录缓存':''].filter(Boolean).join(' · '))+(listing.url?' · '+link(listing.url,'Nasdaq Trader'):'');el('widget').replaceChildren();el('loadchart').hidden=false;
  const material=s.filings.find(x=>x.form==='8-K' && Date.now()-Date.parse(x.date)<7*86400000);
  el('risk').textContent=material?'披露提醒 · '+material.date+' 有 8-K 重大事项申报。请核对申报原文。':'近七日已采集的披露中未见 8-K 申报。';
- if(m){const a=m.technical,[hits,total]=m.backtest;el('quote').innerHTML='<strong>$'+Number(m.bars.at(-1)[4]).toFixed(2)+'</strong> · '+esc(m.bars.at(-1)[0])+' 日线 <canvas id="candles"></canvas><p>'+['5日','21日','126日'].map((label,i)=>label+' '+pct(a.trends[i])).join(' · ')+'</p><p>五日方向回测 '+hits+'/'+total+' · '+(a.alert?'触发波动预警':'未触发波动预警')+'</p>'+link(m.license,'行情许可');chart(m.bars)}
+ if(m){const a=m.technical,[hits,total]=m.backtest;el('quote').innerHTML='<strong>$'+Number(m.bars.at(-1)[4]).toFixed(2)+'</strong> · '+esc(m.bars.at(-1)[0])+' 日线 <canvas id="candles"></canvas><p>'+['5日','21日','126日'].map((label,i)=>label+' '+pct(a.trends[i])).join(' · ')+'</p><p>五日方向回测 '+hits+'/'+total+' · '+(a.alert?'触发波动预警':'未触发波动预警')+'</p>'+link(m.license,'行情许可');chart(m.bars.slice(-126))}
  else el('quote').textContent='本站尚无获准再分发的日线。5／21／126 日趋势、价格异动和预测命中率暂缺。';
  const forecasts=Object.values(state.forecasts?.[selected]||{});
  const completed=forecasts.filter(r=>r.actual!=null&&!r.invalid);

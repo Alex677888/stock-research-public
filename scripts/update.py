@@ -5,7 +5,7 @@ import os
 import sys
 import time
 import xml.etree.ElementTree as ET
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from email.utils import parsedate_to_datetime
 from pathlib import Path
 from urllib.error import HTTPError, URLError
@@ -15,6 +15,7 @@ from analysis import Models
 from market import approved, forecast_log
 from macro import observations
 from fundamentals import annual_facts
+from listings import directory
 
 ISSUERS = {
     "KO": ("可口可乐",21344,"NYSE:KO"), "ANT": ("Anthropic",2130357,"NASDAQ:ANT"),
@@ -77,6 +78,10 @@ def collect(folder):
                     if sec:blocked_sec=int(clock+delay)
             state[key]={**info,"status":"沿用上次记录 · "+type(exc).__name__,"retry":int(clock+delay)}
             return previous
+    past_listings={s["symbol"]:s["listing"] for s in old.get("stocks",[]) if s.get("listing")}
+    listings=load("Nasdaq Trader 目录",past_listings,lambda:directory(get),6*3600)
+    listing_state=state["Nasdaq Trader 目录"]
+    state["Nasdaq Trader 目录"]["coverage"]=sum(x["status"]=="verified" for x in listings.values())
     stocks=[]
     for symbol,(name,cik,tv) in ISSUERS.items():
         prior=next((x for x in old.get("stocks",[]) if x["symbol"]==symbol),{})
@@ -89,7 +94,12 @@ def collect(folder):
         fundamentals=[]
         if symbol not in ("SPY","QQQ"):
             fundamentals=load(symbol+" 年报",prior.get("fundamentals",[]),lambda:annual_facts(get,cik),86400,sec=True)
-        stocks.append(dict(symbol=symbol,name=name,tv=tv,filings=records,fundamentals=fundamentals))
+        listing=dict(listings.get(symbol,{"status":"unavailable"}))
+        if listing_state.get("retry"):
+            listing["cached"]=True
+        if listing.get("observed") and datetime.fromisoformat(now)-datetime.fromisoformat(listing["observed"])>timedelta(days=7):
+            listing["status"]="stale"
+        stocks.append(dict(symbol=symbol,name=name,tv=tv,filings=records,fundamentals=fundamentals,listing=listing))
     def feed():
         past={item['title']:item for item in old.get("news",[])}
         models=None
@@ -134,9 +144,16 @@ def collect(folder):
     market={}
     url=os.getenv("APPROVED_OHLC_URL","")
     rights=os.getenv("OHLC_LICENSE_URL","")
-    if url and rights:
-        previous={k:v for k,v in old.get("market",{}).items() if v.get("source")==url and v.get("license")==rights}
-        market=load("公开日线",previous,lambda:approved(get,url,rights,ISSUERS),3600)
+    eligible=[s["symbol"] for s in stocks if s["listing"]["status"]=="verified"]
+    if url and rights and eligible:
+        previous={k:v for k,v in old.get("market",{}).items()
+                  if k in eligible and v.get("source")==url and v.get("license")==rights}
+        market=load("公开日线",previous,lambda:approved(get,url,rights,eligible),3600)
+        state["公开日线"]["coverage"]=len(market)
+        state["公开日线"]["missing"]=[s for s in ISSUERS if s not in market]
+    else:
+        state["公开日线"]={"status":"未配置获准再分发的数据源" if not (url and rights) else "证券身份未核实",
+                          "coverage":0,"missing":list(ISSUERS)}
     prior_forecasts=old.get("forecasts",{})
     forecasts=forecast_log(prior_forecasts,market,now)
     date=now[:10]
@@ -149,10 +166,11 @@ def collect(folder):
             body.append(f"{s['symbol']} {fact['period']} 财年{fact['label']} {fact['value']:,} 美元（SEC 申报）。")
     if body and not any(r['date']==date for r in reports):
         reports.insert(0,dict(date=date,body=body,macro=[f"{v['label']} {v['value']}（{v['period']}）" for v in macro.values()]))
-    required=[*ISSUERS,*(s+" 年报" for s in ISSUERS if s not in ("SPY","QQQ")),"Federal Reserve",*SERIES,"FRED 宏观批次","新闻 AI"]
+    required=["Nasdaq Trader 目录",*ISSUERS,*(s+" 年报" for s in ISSUERS if s not in ("SPY","QQQ")),"Federal Reserve",*SERIES,"FRED 宏观批次","新闻 AI"]
     if url and rights:
         required.append("公开日线")
     healthy=all(state.get(k,{}).get("status") in ("正常","当前标题已翻译并分类") for k in required)
+    healthy=healthy and len(eligible)==len(ISSUERS) and (not (url and rights) or len(market)==len(ISSUERS))
     operation=dict(status="正常" if healthy else "部分数据缺失或沿用缓存",
         last_success=now if healthy else old.get("operation",{}).get("last_success"),
         trigger=os.getenv("GITHUB_EVENT_NAME","local"),
