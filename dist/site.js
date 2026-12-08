@@ -18,6 +18,16 @@ function stock(){
  el('risk').textContent=material?'披露提醒 · '+material.date+' 有 8-K 重大事项申报。请核对申报原文。':'近七日已采集的披露中未见 8-K 申报。';
  if(m){const a=m.technical,[hits,total]=m.backtest;el('quote').innerHTML='<strong>$'+Number(m.bars.at(-1)[4]).toFixed(2)+'</strong> · '+esc(m.bars.at(-1)[0])+' 日线 <canvas id="candles"></canvas><p>'+['5日','21日','126日'].map((label,i)=>label+' '+pct(a.trends[i])).join(' · ')+'</p><p>五日方向回测 '+hits+'/'+total+' · '+(a.alert?'触发波动预警':'未触发波动预警')+'</p>'+link(m.license,'行情许可');chart(m.bars)}
  else el('quote').textContent='本站尚无获准再分发的日线。5／21／126 日趋势、价格异动和预测命中率暂缺。';
+ const forecasts=Object.values(state.forecasts?.[selected]||{});
+ const completed=forecasts.filter(r=>r.actual!=null&&!r.invalid);
+ if(m){
+  const signals=[1,5,21].map(h=>forecasts.find(r=>r.horizon===h&&r.day===m.bars.at(-1)[0]&&Date.now()-Date.parse(r.issued)<36*3600000&&!r.invalid));
+  const text=signals.map((r,i)=>['1天','1周','1月'][i]+' '+(r?r.signal+'（历史同周期 '+pct(r.basis)+'）':'无法判断')).join(' · ');
+  el('quote').insertAdjacentHTML('beforeend','<p>情景推测 · '+esc(text)+'</p><p>依据 · 同周期历史复权涨跌超过 ±0.5% 分别记为上涨或下跌，区间内为震荡。仅显示近期生成且有足够样本的方向。</p><p>前瞻记录 · '+completed.length+' 条已到期，'+forecasts.filter(r=>r.actual==null&&!r.invalid).length+' 条待到期。</p>');
+  for(const r of completed.slice(0,5))el('quote').insertAdjacentHTML('beforeend','<p>'+esc(r.day)+' · '+r.horizon+' 个交易日 · 推测 '+esc(r.signal)+' · 实际 '+esc(r.outcome)+' '+pct(r.actual)+'</p>');
+ }else el('quote').append(' 未来 1 天、1 周和 1 个月方向无法判断。');
+ const facts=s.fundamentals||[];
+ el('facts').innerHTML=facts.length?facts.map(f=>'<div class="line">'+link(f.url,f.label)+' · '+Number(f.value).toLocaleString('zh-CN')+' 美元 <small>财年结束 '+esc(f.period)+' · 申报 '+esc(f.filed)+'</small></div>').join(''):'暂无适用的公司年报指标。ETF 请参阅基金披露。';
  el('filings').innerHTML=s.filings.map(x=>'<div class="line"><small>'+esc(x.date)+' · SEC</small><br>'+link(x.url,x.label+' · '+x.form)+'</div>').join('')||'暂未取得记录';
 }
 el('tabs').onclick=e=>{if(e.target.dataset.symbol){selected=e.target.dataset.symbol;stock()}};
@@ -38,10 +48,18 @@ async function render(){
   state=await resp.json();
  }
  const age=Math.max(0,Math.floor((Date.now()-Date.parse(state.updated))/60000));
- el('status').textContent='快照 '+state.updated.slice(0,16).replace('T',' ')+' UTC · '+age+' 分钟前'+(age>45?' · 更新延迟':'');
- el('metrics').innerHTML=Object.values(state.macro).map(x=>'<div><small>'+link(x.url,x.label)+'</small><strong>'+esc(x.value)+'</strong><small>'+esc(x.period)+'</small></div>').join('')+'<div><small>监控证券</small><strong>'+state.stocks.length+'</strong></div>';
- stock();el('newsfeed').innerHTML=state.news.map(n=>'<article><small>'+esc(n.date)+' · Federal Reserve</small><h3>'+link(n.url,n.zh||n.title)+'</h3><p lang="en">'+esc(n.title)+'</p><small>'+esc(n.zh?'标题情绪 · '+n.tone:'中文翻译待更新')+'</small></article>').join('');
+ const op=state.operation||{};
+ const last=op.last_success?.slice(0,16).replace('T',' ');
+ el('status').textContent=(age>45?'更新延迟':op.status||'快照可用')+' · 最新发布 ' +state.updated.slice(0,16).replace('T',' ')+' UTC · '+age+' 分钟前'+(last?' · 最近完整采集 '+last+' UTC':' · 最近完整采集暂无记录');
+ el('metrics').innerHTML=Object.values(state.macro).map(x=>'<div><small>'+link(x.url,x.label)+'</small><strong>'+esc(x.value)+'</strong><small>'+esc(x.period)+(x.source?' · '+esc(x.source):'')+'</small></div>').join('')+'<div><small>监控证券</small><strong>'+state.stocks.length+'</strong></div>';
+ stock();
+ const dated=state.news.filter(n=>n.published);
+ const recent=dated.filter(n=>Date.now()-Date.parse(n.published)>=0&&Date.now()-Date.parse(n.published)<=86400000).length;
+ el('newsstatus').textContent=dated.length?'美联储公告 · 过去24小时 '+recent+' 条（按已采集记录）。':'美联储公告 · 等待带发布时间的快照。';
+ el('newsfeed').innerHTML=state.news.map(n=>'<article><small>'+esc(n.date)+' · Federal Reserve</small><h3>'+link(n.url,n.zh||n.title)+'</h3><p lang="en">'+esc(n.title)+'</p><small>'+esc(n.zh?'标题情绪 · '+n.tone+'（不代表个股利好或利空）':'中文翻译待更新')+'</small></article>').join('');
  el('archive').innerHTML=state.reports.map(r=>'<option>'+esc(r.date)+'</option>').join('');report();
- el('health').innerHTML=Object.entries(state.sources).map(([k,v])=>'<div>'+esc(k)+' · '+esc(v.status)+' · 最近成功 '+(v.ok?new Date(v.ok*1000).toISOString().slice(0,16)+' UTC':'暂无')+'</div>').join('');
+ const trigger={push:'代码推送',schedule:'定时触发',workflow_dispatch:'手动触发',local:'本地测试'}[op.trigger]||'未记录';
+ const run=/^\d+$/.test(op.run_id||'')?link('https://github.com/Alex677888/stock-research-public/actions/runs/'+op.run_id,'运行记录'):'';
+ el('health').innerHTML='<p>触发方式 '+esc(trigger)+' '+run+'</p>'+Object.entries(state.sources).map(([k,v])=>'<div>'+esc(k)+' · '+esc(v.status)+' · 最近成功 '+(v.ok?new Date(v.ok*1000).toISOString().slice(0,16)+' UTC':'暂无')+(v.retry?' · 冷却至 '+new Date(v.retry*1000).toISOString().slice(0,16)+' UTC':'')+'</div>').join('');
 }
 render().catch(()=>el('status').textContent='研究快照加载失败，请刷新重试。');
