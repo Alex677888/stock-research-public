@@ -1,0 +1,7 @@
+.openai/
+.git-credentials
+.env*
+models/
+*.sqlite*
+__pycache__/
+.venv/

@@ -1,0 +1,4 @@
+ctranslate2==4.6.3
+sentencepiece==0.2.1
+onnxruntime==1.23.2
+tokenizers==0.22.1

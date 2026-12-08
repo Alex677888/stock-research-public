@@ -1,0 +1,24 @@
+# 美股研究观察站
+
+由原 AI Stock Intelligence Agent 的 Python 分析、CPU 模型和监控名单派生。GitHub Actions 在无访客时生成研究结果，GitHub Pages 只托管 dist/。采用标准公开仓库 runner，无专用服务器、域名、推送、云数据库或计费 API。请保持本仓库公开。
+
+## 首次发布与维护
+
+1. 仓库管理员在 Settings → Pages → Source 选择 GitHub Actions，确保 Actions 已启用。工作流需要对快照文件的写入权限和 Pages 部署权限。分支保护策略须允许该仓库工作流更新快照。
+2. 在 Actions 中选择 Update research and publish Pages → Run workflow。发布链接以成功的 deploy 作业与 Settings → Pages 为准。
+3. 每小时第 7、22、37、52 分钟安排一次采集；GitHub 可能排队、延迟或跳过定时任务。公共仓库长时间无活动时 GitHub 可停用定时工作流，管理员可在 Actions 中恢复。访客量不会触发采集。网页显示快照时间和逐源最近成功时间。标准 runner 和公开 Pages 仍受平台使用条款、带宽及公平使用限制。保留额外计费预算为零，不启用大型 runner。
+4. 每轮更新 SEC 申报索引和美联储新闻，BLS 两项指标每六小时最多各请求一次。遇到 429/403 按供应商退避，缓存上次成功值。日报以 UTC 日期归档，写入仓库；读取和推理相互隔离。快照增长时可按年拆分归档。
+5. 本地复核可运行 python -m pip install -r requirements.txt、python setup_models.py、python scripts/update.py dist/data 和 python -m unittest discover -s tests -v。模型准备失败时保留英文标题和上次译文。中文内容基于标题，不构成阅读全文的摘要。
+
+## 行情数据授权边界
+
+原私人版 Yahoo 日线、受限制新闻、私人报告和派生预测数据未导出。默认点击各标的按钮后加载 TradingView 官方带署名的嵌入图表，覆盖和延迟以组件为准。本站不抓取组件的价格用于统计。行情图无法加载时可直接访问官方行情页。[组件](https://www.tradingview.com/widget-docs/widgets/charts/advanced-chart/) · [条款](https://www.tradingview.com/policies/)
+
+如获得免费且明确允许公共镜像、缓存、衍生分析的日线数据，管理员可设置仓库变量 APPROVED_OHLC_URL 和 OHLC_LICENSE_URL。前者须是公开 HTTPS JSON，结构为每个代码对应升序记录列表，每条含 day、open、high、low、close、adjusted。两个 URL 均不得携带账号、密钥或鉴权参数。由管理员先核实所有权和授权；程序仅验证数据格式。启用后每小时最多采集一次，前端显示本地 K 线、复权 5/21/126 日变动、波动告警和五日方向历史回测。未配置时显示缺项原因，不显示私人价格或虚构命中率。该方向统计是回测，未衡量交易成本。
+
+## 公共信息来源
+
+* SEC 只展示 CIK、表格类型、日期、由本站生成的中文分类和官方索引链接，不复制公司文件正文。串行访问、限速及退避。[SEC API](https://www.sec.gov/search-filings/edgar-application-programming-interfaces) · [公平访问](https://www.sec.gov/about/developer-resources)
+* 美联储新闻稿的标题、日期和链接，注明来源。只使用理事会公告范围内的材料，排除第三方图片及作品。[美联储使用声明](https://www.federalreserve.gov/disclaimer.htm)
+* BLS CPI 和失业率，列明原始统计月份。BLS 公共领域数据可再使用并应注明出处。[BLS 使用说明](https://www.bls.gov/bls/linksite.htm)
+* 此架构省去跨平台写入令牌、数据库与构建配额协调。Cloudflare Pages 免费方案的构建额度不适合每次高频更新都重新构建；若以后独立拆分静态资源与数据，再评估 Workers/D1。[Pages 限额](https://developers.cloudflare.com/pages/platform/limits/) · [GitHub Pages 限额](https://docs.github.com/en/pages/getting-started-with-github-pages/github-pages-limits)

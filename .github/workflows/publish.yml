@@ -1,0 +1,72 @@
+name: Update research and publish Pages
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: '7,22,37,52 * * * *'
+  push:
+    branches: [main]
+permissions: {}
+concurrency:
+  group: stock-research-pages
+  cancel-in-progress: false
+jobs:
+  collect:
+    if: github.event.repository.private == false
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+          cache: pip
+      - uses: actions/cache@v4
+        with:
+          path: models
+          key: stock-models-${{ runner.os }}-${{ hashFiles('setup_models.py') }}
+      - name: Prepare free CPU models
+        continue-on-error: true
+        run: |
+          pip install --disable-pip-version-check -r requirements.txt
+          python setup_models.py
+      - name: Build public snapshot
+        env:
+          APPROVED_OHLC_URL: ${{ vars.APPROVED_OHLC_URL }}
+          OHLC_LICENSE_URL: ${{ vars.OHLC_LICENSE_URL }}
+        run: python scripts/update.py dist/data
+      - name: Validate public artifact
+        run: python -m unittest discover -s tests -v
+      - name: Preserve dated reports and last good observations
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add -- dist/data/snapshot.json
+          if ! git diff --cached --quiet; then
+            git commit -m 'Refresh public research snapshot'
+            git -c credential.helper= -c 'credential.helper=!gh auth git-credential' push origin HEAD:main
+          fi
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: dist
+          retention-days: 1
+  deploy:
+    needs: collect
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.pages.outputs.page_url }}
+    steps:
+      - name: Deploy public site
+        id: pages
+        uses: actions/deploy-pages@v4
