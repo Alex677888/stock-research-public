@@ -14,6 +14,8 @@ jobs:
     if: github.event.repository.private == false
     runs-on: ubuntu-latest
     timeout-minutes: 12
+    outputs:
+      snapshot_sha256: ${{ steps.package.outputs.snapshot_sha256 }}
     permissions:
       contents: write
     steps:
@@ -53,7 +55,11 @@ jobs:
             git -c credential.helper= -c 'credential.helper=!gh auth git-credential' push origin HEAD:main
           fi
       - name: Package same-origin, single-request first page
-        run: python scripts/build_pages.py
+        id: package
+        run: |
+          python scripts/build_pages.py
+          sha=$(sha256sum pages-output/data/snapshot.json | cut -d ' ' -f 1)
+          echo "snapshot_sha256=$sha" >> "$GITHUB_OUTPUT"
       - uses: actions/upload-pages-artifact@v5
         with:
           path: pages-output
@@ -72,3 +78,37 @@ jobs:
       - name: Deploy public site
         id: pages
         uses: actions/deploy-pages@v5
+      - name: Verify the published page and all seven symbols anonymously
+        env:
+          PAGE_URL: ${{ steps.pages.outputs.page_url }}
+          EXPECTED_HASH: ${{ needs.collect.outputs.snapshot_sha256 }}
+        run: |
+          python - <<'PYTHON'
+          import hashlib
+          import json
+          import os
+          import time
+          from urllib.request import urlopen
+
+          base = os.environ["PAGE_URL"].rstrip("/")
+          expected = os.environ["EXPECTED_HASH"]
+          for attempt in range(10):
+              try:
+                  with urlopen(f"{base}/data/snapshot.json?version={expected}", timeout=10) as r:
+                      body = r.read()
+                  if hashlib.sha256(body).hexdigest() != expected:
+                      raise ValueError("CDN is still serving another snapshot")
+                  snapshot = json.loads(body)
+                  if {s["symbol"] for s in snapshot["stocks"]} != {"KO","ANT","SPCX","SPY","AAPL","QQQ","NVDA"}:
+                      raise ValueError("incomplete watchlist")
+                  with urlopen(f"{base}/?version={expected}", timeout=10) as r:
+                      html = r.read().decode()
+                  if 'id="research-data"' not in html or snapshot["updated"] not in html:
+                      raise ValueError("homepage and snapshot differ")
+                  print("Anonymous HTTPS verified:", base, snapshot["updated"])
+                  break
+              except (OSError, ValueError):
+                  if attempt == 9:
+                      raise
+                  time.sleep(5)
+          PYTHON
